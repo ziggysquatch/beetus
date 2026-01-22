@@ -1,0 +1,13 @@
+[package]
+name = "beetus"
+version = "0.1.0"
+edition = "2024"
+build = "build.rs"
+
+[dependencies]
+chrono = "0.4"
+csv = "1.2"
+rust_xlsxwriter = { version = "0.92.3", features = ["chrono"] }
+
+[build-dependencies]
+winres = "0.1"
