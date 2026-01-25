@@ -8,6 +8,14 @@ build = "build.rs"
 chrono = "0.4"
 csv = "1.2"
 rust_xlsxwriter = { version = "0.92.3", features = ["chrono"] }
+eframe = { version = "0.33.3", features = [
+  "default",
+  "__screenshot", # __screenshot is so we can dump a screenshot using EFRAME_SCREENSHOT_TO
+] }
+# For image support:
+egui_extras = { version = "0.33.3", features = ["default", "image"] }
+env_logger = { version = "0.11.8", features = ["auto-color", "humantime"] }
+rfd = "0.17.2"
 
 [build-dependencies]
 winres = "0.1"
