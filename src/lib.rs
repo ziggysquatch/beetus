@@ -1,7 +1,13 @@
 
 pub mod graphical {
     use eframe::egui::{self, FontFamily, FontId};
+    use std::path::{PathBuf};
     use crate::beetuslib::{spreadsheet};
+    use egui::{Align2, Color32, Id, LayerId, Order, TextStyle};
+    use std::fmt::Write as _;
+//    use nfd2::Response;
+    use rfd::FileDialog;
+    use chrono::{Local};
 
 
     #[derive(Default)]
@@ -9,8 +15,7 @@ pub mod graphical {
         dropped_files: Vec<egui::DroppedFile>,
         picked_path: Option<String>,
         input_days: String,
-        error_message: String,
-//        pub gdays: Arc<Mutex<Shared>>,
+        pub error_message: String,
     }
 
     impl eframe::App for MyApp {
@@ -90,34 +95,34 @@ pub mod graphical {
                     });                
 
                     // Generate the spreadsheet
+                    let enabled_state = !self.dropped_files.is_empty() || !self.picked_path.is_none();
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::BOTTOM), |ui| {
-                        if ui.add_sized([220.0,40.0],egui::Button::new(egui::RichText::new("Generate Sugars Report")
+                        ui.add_enabled_ui(enabled_state, |ui| { 
+                            if ui.add_sized([220.0,40.0],egui::Button::new(egui::RichText::new("Generate Sugars Report")
                             .color(egui::Color32::WHITE)))
                             .clicked() {
-                        if !self.dropped_files.is_empty() {
-                            if let Some(file) = self.dropped_files.first().cloned() {
-                                let thepath = file.path.unwrap();
-                                let file_string = &thepath.display().to_string();
-                                if let Err(e) = spreadsheet(file_string, &self.input_days) {
-                                    self.error_message = e.to_string();
-                                }
-                            } else if let Some(picked_path) = &self.picked_path {
-                                if let Err(e) = spreadsheet(picked_path, &self.input_days) {
-                                    self.error_message = e.to_string();
+                                if !self.dropped_files.is_empty() {
+                                    if let Some(file) = self.dropped_files.first().cloned() {
+                                        let thepath = file.path.unwrap();
+                                        let file_string = &thepath.display().to_string();
+                                        let savefile = pick_save_file_blocking();
+                                        if let Err(e) = spreadsheet(file_string, &self.input_days, savefile) {
+                                            self.error_message = e.to_string();
+                                            error_thing(ctx.clone(), &self.error_message);
+                                        }
+                                    } else if let Some(picked_path) = &self.picked_path {
+                                        let savefile = pick_save_file_blocking();
+                                        if let Err(e) = spreadsheet(picked_path, &self.input_days, savefile) {
+                                            self.error_message = e.to_string();
+                                            error_thing(ctx.clone(), &self.error_message);
+                                        }
+                                    }
                                 }
                             }
-                        }
-                        }
 
-
+                        })
 
                     });
-                    let err = &self.error_message;
-                    if !err.is_empty() {
-                        egui::Window::new("Error").show(ctx, |ui| {
-                            ui.label(format!("An error occurred: {}", err));
-                        });
-                    }
 
             preview_files_being_dropped(ctx);
 
@@ -128,18 +133,26 @@ pub mod graphical {
                 }
             });
 
-
-
-
             });
         }
     }
 
+    fn error_thing(ctx: egui::Context, e: &String) {
+        if !e.is_empty() {
+            egui::Window::new("Error")
+            .anchor(egui::Align2::CENTER_CENTER, egui::Vec2::ZERO)
+            .show(&ctx, |ui| {
+                ui.label(format!("An error occurred: {}", e));
+                if ui.button("OK").clicked() {
+                    ui.close();
+                }
+            });
+        }  
+    }
+
+
     /// Preview hovering files:
     fn preview_files_being_dropped(ctx: &egui::Context) {
-        use egui::{Align2, Color32, Id, LayerId, Order, TextStyle};
-        use std::fmt::Write as _;
-
         if !ctx.input(|i| i.raw.hovered_files.is_empty()) {
             let text= ctx.input(|i| {
                 let mut text = "Dropping file:\n".to_owned();
@@ -169,11 +182,31 @@ pub mod graphical {
             );
         }
     }
+
+    fn pick_save_file_blocking() -> PathBuf {
+        let mut file_path = PathBuf::new();
+        let namedate = Local::now().date_naive();
+        let savename = format!("beetus-{namedate}.xlsx");
+        let file_path_opt = FileDialog::new()
+            .add_filter("Excel", &["xlsx"]) // Optional: Add filters
+//            .set_directory("/")                 // Optional: Set a starting directory
+            .set_file_name(savename)      // Optional: Suggest a default file name
+            .save_file();
+        match file_path_opt {
+            Some(path) => {
+                println!("saved");
+                file_path = path;
+            },
+            None => println!("cancelled save"),
+        };
+        file_path
+    }
+
 }
 
 
 pub mod beetuslib {
-    use std::cmp::Reverse;
+    use std::{cmp::Reverse, path::PathBuf};
     use chrono::{NaiveDate, NaiveTime, Duration, Local, Timelike};
     use std::{collections::BTreeMap, error::Error};
     use rust_xlsxwriter::{Format, FormatUnderline, Workbook, Worksheet, XlsxError};
@@ -214,7 +247,7 @@ pub mod beetuslib {
         }
     }
 
-    pub fn spreadsheet(filepath: &String, days: &String) -> Result<(), XlsxError> {
+    pub fn spreadsheet(filepath: &String, days: &String, savename: PathBuf) -> Result<(), XlsxError> {
         let mut workbook = Workbook::new();
         let worksheet = workbook.add_worksheet();
         let data_map: BTreeMap<Reverse<NaiveDate>, Vec<TheSugars>> = readings(days, filepath).unwrap();
@@ -245,8 +278,8 @@ pub mod beetuslib {
             }
             row_num +=1;
         }
-        let namedate = Local::now().date_naive();
-        let savename = format!("beetus-{namedate}.xlsx");
+//        let namedate = Local::now().date_naive();
+//        let savename = format!("beetus-{namedate}.xlsx");
         // Autofit all columns in the worksheet.
         worksheet.autofit();
         workbook.save(savename)?;
